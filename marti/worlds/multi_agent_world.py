@@ -1,9 +1,9 @@
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import List, Optional, Union
 
-import numpy as np
 import torch
-from copy import deepcopy
+import numpy as np
 
 from marti.models.model_utils import process_sequences
 from marti.helpers.logging import init_logger
@@ -252,18 +252,29 @@ class MultiAgentWorld(BaseWorld):
         elif self.args.agent_workflow == "multi-agents-debate":
             agent_results = [{"prompts": [], "outputs": [], "labels": []} for _ in range(self.num_agents)]
             # num_problems, num_turns, num_agents
+            breakpoint()
             for agent_data in all_meta_data:
                 for agent_id, agent in enumerate(agent_data):
                     agent_tokenizer = self.agents[agent_id]["tokenizer"]
                     for turn in agent:
-                        agent_results[agent_id]["prompts"].append(self.tokenize_fn_with_tok(turn["prompt"], agent_tokenizer))
+                        try:
+                            agent_results[agent_id]["prompts"].append(self.tokenize_fn_with_tok(turn["prompt"], agent_tokenizer))
+                        except Exception as _:
+                            breakpoint()
+                            logger.error(f"Error processing agent {agent_id} prompt: {turn}")
+                            continue
                         agent_results[agent_id]["outputs"].append(self.tokenize_fn_with_tok(turn["output"], agent_tokenizer))
                         agent_results[agent_id]["labels"].append(turn["reward"])
 
             samples_list = [[] for _ in range(self.num_agents)]
             for i in range(0, len(agent_results[0]["prompts"]), args.micro_rollout_batch_size):
                 for agent_id in range(self.num_agents):
-                    prompts = agent_results[agent_id]["prompts"][i: i + args.micro_rollout_batch_size]
+                    try:
+                        prompts = agent_results[agent_id]["prompts"][i: i + args.micro_rollout_batch_size]
+                    except Exception as _:
+                        breakpoint()
+                        logger.error(f"Error processing agent {agent_id} data at index {i}")
+                        continue
                     outputs = agent_results[agent_id]["outputs"][i: i + args.micro_rollout_batch_size]
                     labels = agent_results[agent_id]["labels"][i: i + args.micro_rollout_batch_size]
 

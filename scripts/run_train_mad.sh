@@ -1,18 +1,24 @@
 #!/bin/bash
 set -x
-ray start --head --port=6379 --dashboard-host=0.0.0.0 --dashboard-port=8265 --include-dashboard=true
 
-MODEL_DIR=${1}
-WANDB_KEY=${2}
+rm -rf tmp/* > /dev/null 2>&1
+killall -9 raylet ray::IDLE python3.10 python gcs_server > /dev/null 2>&1
+ray stop --force
+ray start --head --num-cpus=32 --port=23456 --disable-usage-stats --temp-dir /share/nlp/liuyang/workspace/marft/tmp --dashboard-host=0.0.0.0 --dashboard-port=34567 --include-dashboard=true
+
+MODEL_NAME="/share/nlp/share/plm/Qwen3-0.6B"
+WANDB_KEY="44902e757a2bb6e8a740675a72b15e8dfa688c2b"
+#WANDB_KEY=
 ROOT_DIR=$(pwd)
 
 DATE=$(date +%m%d)
-ADVANTAGE="reinforce"
-SHORT_NAME="Qwen2.5-3B"
+#ADVANTAGE="reinforce"
+ADVANTAGE="grpo"
+SHORT_NAME="Qwen3-0.6B"
 TASK="MATH"
-ALGO="mad-3x2-unshared"
-PRETRAIN="${MODEL_DIR}/${SHORT_NAME}"
-EXP="${DATE}-${TASK}-${SHORT_NAME}-${ADVANTAGE}-${ALGO}"
+ALGO="mad-2x0.6B-unshared"
+PRETRAIN="${MODEL_NAME}"
+EXP="${TASK}-${SHORT_NAME}-${ADVANTAGE}-${ALGO}"
 
 SAVE_PATH="${ROOT_DIR}/outputs/${ADVANTAGE}-${ALGO}/${DATE}/${SHORT_NAME}/model"
 
@@ -23,15 +29,18 @@ CKPT_PATH="${ROOT_DIR}/outputs/${ADVANTAGE}-${ALGO}//${DATE}/${SHORT_NAME}/ckpt"
 mkdir -p "${ROOT_DIR}/logs"
 mkdir -p "${ROOT_DIR}/outputs"
 
-PROMPT_MAX_LEN=12288
-GENERATE_MAX_LEN=4096
+PROMPT_MAX_LEN=4096
+GENERATE_MAX_LEN=8192
 
+#export PYTHONBREAKPOINT="pudb.set_trace"
+#export RAY_DEBUG="legacy"
 export PYTORCH_NVML_BASED_CUDA_CHECK=1
 export VLLM_WORKER_MULTIPROC_METHOD=spawn
 export VLLM_ENABLE_V1_MULTIPROCESSING=1
 export HYDRA_FULL_ERROR=1
 export CUDA_LAUNCH_BLOCKING=1
 export NCCL_DEBUG=WARN
+export RAY_DASHBOARD_HTTP_MAX_REQUEST_SIZE=$((1024 * 1024 * 1024))
 
 ENV_JSON=$(cat <<EOF
 {
@@ -42,19 +51,23 @@ ENV_JSON=$(cat <<EOF
 EOF
 )
 
-ray job submit --address="http://localhost:8265" \
+#/home/liuyang/app/anaconda3/envs/marft/bin/pudb -m marti.cli.commands.train --config-name "ma_mad" \
+
+#python -m marti.cli.commands.train --config-name "ma_mad" \
+ray job submit --address="http://localhost:34567" \
     --runtime-env-json="${ENV_JSON}" \
-    -- python -m marti.cli.commands.train --config-name "ma_mad3" \
-    workflow_version=new \
-    parallel_loading=True \
-    default_agent.is_reasoning_model=False \
+    -- python -m marti.cli.commands.train --config-name "ma_mad" \
+    workflow_version=old \
+    parallel_loading=False \
+    default_agent.is_reasoning_model=True \
     default_agent.ref_num_nodes=1 \
-    default_agent.ref_num_gpus_per_node=2 \
+    default_agent.ref_num_gpus_per_node=1 \
     default_agent.critic_num_nodes=1 \
-    default_agent.critic_num_gpus_per_node=2 \
+    default_agent.critic_num_gpus_per_node=1 \
     default_agent.actor_num_nodes=1 \
-    default_agent.actor_num_gpus_per_node=2 \
-    default_agent.vllm_num_engines=2 \
+    default_agent.actor_num_gpus_per_node=1 \
+    default_agent.max_len=32768 \
+    default_agent.vllm_num_engines=1 \
     default_agent.vllm_tensor_parallel_size=1 \
     default_agent.vllm_sync_backend="nccl" \
     default_agent.colocate_all_models=True \
@@ -64,16 +77,16 @@ ray job submit --address="http://localhost:8265" \
     default_agent.pretrain="${PRETRAIN}" \
     default_agent.save_path="${SAVE_PATH}" \
     default_agent.micro_train_batch_size=4 \
-    default_agent.train_batch_size=128 \
-    default_agent.num_episodes=5 \
+    default_agent.train_batch_size=32 \
+    default_agent.num_episodes=4 \
     default_agent.save_steps=1000 \
-    default_agent.eval_steps=5 \
+    default_agent.eval_steps=10 \
     default_agent.logging_steps=1 \
     default_agent.max_samples=400000 \
-    default_agent.micro_rollout_batch_size=8 \
-    default_agent.rollout_batch_size=128 \
+    default_agent.micro_rollout_batch_size=2 \
+    default_agent.rollout_batch_size=32 \
     default_agent.training_mode="rl" \
-    default_agent.n_samples_per_prompt=8 \
+    default_agent.n_samples_per_prompt=4 \
     default_agent.max_epochs=1 \
     default_agent.prompt_max_len=${PROMPT_MAX_LEN} \
     default_agent.generate_max_len=${GENERATE_MAX_LEN} \
@@ -81,35 +94,35 @@ ray job submit --address="http://localhost:8265" \
     default_agent.temperature=1.0 \
     default_agent.lambd=1.0 \
     default_agent.gamma=1.0 \
-    default_agent.zero_stage=3 \
+    default_agent.zero_stage=2 \
     default_agent.bf16=True \
+    default_agent.flash_attn=True \
     default_agent.actor_learning_rate=1e-6 \
     default_agent.critic_learning_rate=9e-6 \
     default_agent.init_kl_coef=0.00 \
-    default_agent.use_kl_loss=True \
+    default_agent.use_kl_loss=False \
     default_agent.max_ckpt_num=100 \
     default_agent.normalize_reward=True \
     default_agent.adam_offload=True \
     default_agent.gradient_checkpointing=True \
     default_agent.ckpt_path="${CKPT_PATH}" \
-    workflow_args.num_rounds=2 \
+    workflow_args.num_rounds=1 \
     reward_alloc.name="margin" \
     reward_alloc.alpha=0.5 \
     reward_alloc.beta=0.5 \
     reward_alloc.use_ttrl=False \
     mask_truncated_completions=True \
     shared_agents=False \
-    packing_samples=True \
-    extra_eval_tasks=["aime","amc"] \
+    packing_samples=False \
+    extra_eval_tasks=["aime","amc","gpqa"] \
     extra_eval_dir="${ROOT_DIR}/data/Bench" \
     prompt_data="${PROMPT_DATA}" \
     input_key="prompt" \
     label_key="answer" \
     add_prompt_suffix=null \
     use_wandb="${WANDB_KEY}" \
-    wandb_project="MARTI" \
+    wandb_project="marft" \
     wandb_run_name="${EXP}" \
     use_tensorboard="${TENSORBOARD}" 2>&1 | tee "${ROOT_DIR}/logs/${DATE}-${EXP}.log"
-
 
 echo "Model Training Finished. Shutting down..."

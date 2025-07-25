@@ -8,6 +8,7 @@ from peft import LoraConfig, get_peft_model
 from peft.tuners.lora import LoraLayer
 from transformers import AutoConfig, AutoModel, BitsAndBytesConfig
 from transformers.integrations.deepspeed import HfDeepSpeedConfig
+from liger_kernel.transformers.monkey_patch import _apply_liger_kernel_to_instance
 
 
 from marti.helpers.logging import init_logger
@@ -59,7 +60,7 @@ def get_llm_for_sequence_regression(
 
     config = AutoConfig.from_pretrained(model_name_or_path, trust_remote_code=True)
     config.normalize_reward = normalize_reward
-    config._attn_implementation = "flash_attention_2" if use_flash_attention_2 else "eager"
+    config._attn_implementation = "flash_attention_2" if use_flash_attention_2 else "sdpa"
 
     # Prioritize using the value_head_prefix in the model configuration.
     value_head_prefix = getattr(config, "value_head_prefix", value_head_prefix)
@@ -99,6 +100,9 @@ def get_llm_for_sequence_regression(
         device_map=device_map,
         **kwargs,
     )
+
+    # Apply Liger-Kernel monkey patch
+    _apply_liger_kernel_to_instance(model=model)
 
     # LoRA
     if lora_rank > 0:

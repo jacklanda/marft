@@ -1,0 +1,6 @@
+tmp/*
+logs/*
+wandb/*
+outputs/*
+__pycache__
+*egg-info

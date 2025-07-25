@@ -7,6 +7,7 @@ from peft import LoraConfig, TaskType, get_peft_model
 from peft.tuners.lora import LoraLayer
 from transformers import AutoModelForCausalLM, BitsAndBytesConfig
 from transformers.integrations.deepspeed import HfDeepSpeedConfig
+from liger_kernel.transformers.monkey_patch import _apply_liger_kernel_to_instance
 
 from marti.models.model_utils import log_probs_from_logits, reset_position_ids, process_sequences
 from marti.helpers.ring_attention import convert_ring_attn_params
@@ -39,7 +40,7 @@ class Actor(nn.Module):
         super().__init__()
 
         if isinstance(pretrain_or_model, str):
-            attn_implementation = "flash_attention_2" if use_flash_attention_2 else "eager"
+            attn_implementation = "flash_attention_2" if use_flash_attention_2 else "sdpa"
 
             # Note: dschf is defined in function scope to avoid global effects
             # https://huggingface.co/docs/transformers/deepspeed#non-trainer-deepspeed-integration
@@ -67,6 +68,9 @@ class Actor(nn.Module):
                 torch_dtype=torch.bfloat16 if bf16 else "auto",
                 device_map=device_map,
             )
+
+            # Apply Liger-Kernel monkey patch
+            _apply_liger_kernel_to_instance(model=self.model)
 
             # LoRA
             if lora_rank > 0:
