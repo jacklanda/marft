@@ -177,6 +177,10 @@ class Actor(nn.Module):
         log_probs = log_probs_from_logits(output["logits"][:, :-1, :], sequences[:, 1:])
 
         if not self.packing_samples:
+            print("==num_actions", num_actions)
+            if isinstance(num_actions, list):
+                assert len(num_actions) == 1, f"Only single-sample batches are supported for now. {len(num_actions)}"
+                num_actions = num_actions[0]
             action_log_probs = log_probs[:, -num_actions:]
         else:
             assert isinstance(num_actions, list) and len(num_actions) == len(packed_seq_lens)

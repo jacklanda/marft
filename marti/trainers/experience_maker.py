@@ -439,7 +439,7 @@ class ExperienceMaker(ABC):
         experience = Experience(
             sequences,
             action_log_probs,
-            base_action_log_probs,
+            base_action_log_probs if base_action_log_probs is not None else torch.zeros_like(action_log_probs),
             value,
             None,
             None,

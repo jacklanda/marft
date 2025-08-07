@@ -68,7 +68,7 @@ class Agent:
             # save tokenizer
             self.tokenizer.save_pretrained(os.path.join(self.agent_config.save_path, self.agent_id))
 
-@ray.remote
+@ray.remote(num_gpus=1)
 def generate_samples_remote(base_world, chunk_prompts, rank, world_size):
     return base_world.generate_samples(chunk_prompts, rank, world_size)
 
@@ -565,26 +565,37 @@ class BaseController(ABC):
 
             # pass generated samples to each actor worker
             for rand_prompts in self.prompts_dataloader:
-                
+                print("Training complete.4.4")
+
                 step_result = self.step(rand_prompts, episode, steps, pbar)
                 if step_result is None:
+                    print("Training complete.4.6")
                     continue
-                
+                print("Training complete.4.7")
+
                 logs_dict, perf_stats = step_result
 
                 if steps % args.eval_steps == 0:
                     logs_dict.update(self.evaluate_tasks(steps))
 
                 self.save_logs(args, steps, logs_dict, perf_stats)
+                print("Training complete.4.8")
 
                 pbar.set_postfix(logs_dict)
                 pbar.update()
                 steps = steps + 1
+                print("Training complete.4.9")
+            print("Training complete.4.10")
+        print("Training complete.4.11")
+
+
 
         if self._wandb is not None:
             self._wandb.finish()
         if self._tensorboard is not None:
             self._tensorboard.close()
+        print("Training complete.4.12")
+
 
     def list_of_dicts_to_dict_of_lists(self, list_of_dicts):
         result = defaultdict(list)

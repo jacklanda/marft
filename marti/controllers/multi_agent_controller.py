@@ -365,6 +365,7 @@ class MultiAgentController(BaseController):
             if agent.actor_model_group is not None:
                 world_size = agent.actor_model_group.world_size
                 break
+        print("Training complete.5")
 
         any_key = next(iter(rand_prompts.keys()))
         length = len(rand_prompts[any_key])
@@ -382,7 +383,7 @@ class MultiAgentController(BaseController):
             samples_ref = generate_samples_remote.remote(
                 self.world, chunked[rank], rank, world_size)
             all_refs.append(samples_ref)
-
+        print("Training complete.6")
         # TODO: build chain-level samples, along with agent_id for each samples.sequences
         # training prime and compute implicit rewards
         # 1) firstly, compute log_probs_ref and save in samples
@@ -390,6 +391,7 @@ class MultiAgentController(BaseController):
         # 3) later,compute implicit rewards and save in samples
         # 4) finally, pass samples to actor models
         if self.args.credit_model is None or steps <= self.args.warmup_steps_for_credit:
+            print("Training complete.7")
             all_results = [r["sample"] for r in ray.get(all_refs)]
             credit_status = None
         else:
@@ -406,6 +408,7 @@ class MultiAgentController(BaseController):
                 all_results_with_rewards)
 
         sharded_data_refs = [[None for _ in range(world_size)] for _ in range(self.num_agents)]
+        print("Training complete.9")
 
         # Create samples for each agent from samples.info
         for rank in range(world_size):
@@ -473,10 +476,17 @@ class MultiAgentController(BaseController):
         return np.mean(all_rewards)
     
     def step(self, rand_prompts, episode, steps, pbar):
+        print("Training complete.4.5.1m")
+
         self.set_agent_vllm_engine("wake_up")
         # make shared samples refs
+        print("Training complete.4.5.1.1")
+
         shared_data_refs, sft_dataset, credit_status = self.generate_shared_samples(steps, rand_prompts=rand_prompts)
+        print("Training complete.4.1.2")
+
         self.set_agent_vllm_engine("sleep")
+        print("Training complete.4.5.2m")
 
         # if steps <= self.args.warmup_steps_for_credit:
         #     self.save_logs(self.args, steps, credit_status, None)
@@ -502,10 +512,12 @@ class MultiAgentController(BaseController):
                 refs.extend(self.agent_list[idx].actor_model_group.async_fit_actor_model(
                     steps, shared_data_refs[idx], sft_dataset))
 
+        print("Training complete.4.5.3m")
         all_results = ray.get(refs)
+        print("Training complete.4.5.4m")
         all_results = [
             result for result in all_results if result["is_rank_0"]]
-        
+
         assert len(all_results) > 0, "No results from actor model."
 
         logs_dict, perf_stats = {}, {}
@@ -516,6 +528,7 @@ class MultiAgentController(BaseController):
             if cur_perf_stats is not None:
                 perf_stats.update(
                     {f"{agent_id}/{k}": v for k, v in cur_perf_stats.items()})
+        print("Training complete.4.5.4m")
 
         if credit_status is not None:
             logs_dict.update(credit_status)

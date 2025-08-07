@@ -52,6 +52,7 @@ def split_experience_batch(experience: Experience) -> List[BufferItem]:
         "attention_mask",
         "action_mask",
     )
+    print("experience", experience)
     for key in keys:
         value = getattr(experience, key)
         if value is None:
@@ -61,6 +62,8 @@ def split_experience_batch(experience: Experience) -> List[BufferItem]:
         vals = value
         if isinstance(vals, torch.Tensor):
             vals = torch.unbind(vals)
+        print("batch_size", batch_size)
+        print("len(vals)", len(vals))
         assert batch_size == len(vals)
         for i, v in enumerate(vals):
             batch_kwargs[i][key] = v
@@ -124,6 +127,8 @@ def make_experience_batch(items: List[BufferItem], packing_samples=False) -> Exp
 
 def remove_padding_in_sequences(items):
     for item in items:
+        # if item.base_action_log_probs is None or item.action is None or item.reward is None:
+        #     continue
         seq, act_log_prob, base_act_log_prob, value, ret, adv, att_mask, act_mask = (
             item.sequences,
             item.action_log_probs,

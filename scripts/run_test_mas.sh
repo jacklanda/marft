@@ -2,25 +2,17 @@
 # set -x
 
 
-MODEL_DIR=${1}
+MODEL_DIR="/share/nlp/share/plm/"
 ROOT_DIR=$(pwd)
 
 task=AMC
-model=Qwen2.5-7B-Instruct
+model=Qwen3-0.6B
 
 MODEL_PATH="${MODEL_DIR}/$model"
 
-if [ -z "$1" ]; then
-    cfg_list=("ma_chain" "ma_mad" "ma_moa")
-    echo "No config provided. Using default config list: ${cfg_list[*]}"
-else
-    cfg_list=("$@")
-    echo "Using provided config: ${cfg_list[*]}"
-fi
 
-for task in AIME AMC MATH
-do
-    for config in "${cfg_list[@]}"
+
+    for config in "ma_mad"
     do
         DATA_PATH="json@${ROOT_DIR}/data/$task"
         SAVE_PATH="${ROOT_DIR}/results/$config/$model/$task"
@@ -41,4 +33,3 @@ do
             add_prompt_suffix="" \
 
     done
-done

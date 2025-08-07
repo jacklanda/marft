@@ -1,19 +1,29 @@
 #!/bin/bash
 set -x
 
+USER_TMP="/tmp/${USER}"
+RAY_TMP="${USER_TMP}/ray_tmp"
+TRITON_CACHE_DIR="${USER_TMP}_triton_cache"
+
+mkdir -p "$RAY_TMP"
+mkdir -p "$TRITON_CACHE_DIR"
+
 rm -rf tmp/* > /dev/null 2>&1
 killall -9 raylet ray::IDLE python3.10 python gcs_server > /dev/null 2>&1
 ray stop --force
-ray start --head --num-cpus=32 --port=23456 --disable-usage-stats --temp-dir /share/nlp/liuyang/workspace/marft/tmp --dashboard-host=0.0.0.0 --dashboard-port=34567 --include-dashboard=true
+
+# 启动 Ray head，使用本地 /tmp 路径
+ray start --head --num-cpus=32 --port=23456 --disable-usage-stats \
+  --temp-dir "$RAY_TMP" \
+  --dashboard-host=0.0.0.0 --dashboard-port=45678 --include-dashboard=true
 
 MODEL_NAME="/share/nlp/share/plm/Qwen3-0.6B"
-WANDB_KEY="44902e757a2bb6e8a740675a72b15e8dfa688c2b"
-#WANDB_KEY=
+WANDB_KEY="ec9316c036a7e4fc0752b90eb82d7f5718ab6452"
 ROOT_DIR=$(pwd)
 
 DATE=$(date +%m%d)
-#ADVANTAGE="reinforce"
-ADVANTAGE="grpo"
+ADVANTAGE="reinforce"
+#ADVANTAGE="grpo"
 SHORT_NAME="Qwen3-0.6B"
 TASK="MATH"
 ALGO="mad-2x0.6B-unshared"
@@ -21,7 +31,6 @@ PRETRAIN="${MODEL_NAME}"
 EXP="${TASK}-${SHORT_NAME}-${ADVANTAGE}-${ALGO}"
 
 SAVE_PATH="${ROOT_DIR}/outputs/${ADVANTAGE}-${ALGO}/${DATE}/${SHORT_NAME}/model"
-
 PROMPT_DATA="json@${ROOT_DIR}/data/${TASK}"
 TENSORBOARD="${ROOT_DIR}/logs/${ADVANTAGE}-${ALGO}-${DATE}-${SHORT_NAME}"
 CKPT_PATH="${ROOT_DIR}/outputs/${ADVANTAGE}-${ALGO}//${DATE}/${SHORT_NAME}/ckpt"
@@ -32,8 +41,8 @@ mkdir -p "${ROOT_DIR}/outputs"
 PROMPT_MAX_LEN=4096
 GENERATE_MAX_LEN=8192
 
-#export PYTHONBREAKPOINT="pudb.set_trace"
-#export RAY_DEBUG="legacy"
+# 环境变量
+export CUDA_VISIBLE_DEVICES=0,1,2,3
 export PYTORCH_NVML_BASED_CUDA_CHECK=1
 export VLLM_WORKER_MULTIPROC_METHOD=spawn
 export VLLM_ENABLE_V1_MULTIPROCESSING=1
@@ -41,11 +50,15 @@ export HYDRA_FULL_ERROR=1
 export CUDA_LAUNCH_BLOCKING=1
 export NCCL_DEBUG=WARN
 export RAY_DASHBOARD_HTTP_MAX_REQUEST_SIZE=$((1024 * 1024 * 1024))
+export TRITON_CACHE_DIR="$TRITON_CACHE_DIR"
 
 ENV_JSON=$(cat <<EOF
 {
   "working_dir": "${ROOT_DIR}",
   "excludes": ["/data/", "/outputs/", ".git/"],
+  "env_vars": {
+    "TRITON_CACHE_DIR": "${TRITON_CACHE_DIR}"
+  },
   "pip": ["hydra-core", "antlr4-python3-runtime==4.9.3", "shortuuid", "class_registry"]
 }
 EOF
@@ -54,7 +67,7 @@ EOF
 #/home/liuyang/app/anaconda3/envs/marft/bin/pudb -m marti.cli.commands.train --config-name "ma_mad" \
 
 #python -m marti.cli.commands.train --config-name "ma_mad" \
-ray job submit --address="http://localhost:34567" \
+ray job submit --address="http://localhost:45678" \
     --runtime-env-json="${ENV_JSON}" \
     -- python -m marti.cli.commands.train --config-name "ma_mad" \
     workflow_version=old \
@@ -114,7 +127,7 @@ ray job submit --address="http://localhost:34567" \
     mask_truncated_completions=True \
     shared_agents=False \
     packing_samples=False \
-    extra_eval_tasks=["aime","amc","gpqa"] \
+    extra_eval_tasks=[] \
     extra_eval_dir="${ROOT_DIR}/data/Bench" \
     prompt_data="${PROMPT_DATA}" \
     input_key="prompt" \

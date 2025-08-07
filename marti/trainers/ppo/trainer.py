@@ -231,6 +231,12 @@ class PPOTrainer(ABC):
             for i, experience in enumerate(
                 self.experience_maker.make_experience_list(all_samples, **self.generate_kwargs)
             ):
+                # print("===================Experience keys:", experience.keys())
+                # for k, v in experience.items():
+                #     if v is None:
+                #         print(f"Field {k} is None!")
+                #
+                # breakpoint()
                 self.replay_buffer.append(experience)
         
         torch.cuda.empty_cache()
@@ -259,6 +265,7 @@ class PPOTrainer(ABC):
 
         # TODO: this is a bad indicator to say that data is packed...
         if isinstance(experience.sequences, list):
+            print("Training complete.4.9.1")
             sequences = torch.cat(experience.sequences, dim=0).unsqueeze(0)
             old_action_log_probs = torch.cat(experience.action_log_probs, dim=0).unsqueeze(0)
             advantages = torch.cat(experience.advantages, dim=0).unsqueeze(0)
@@ -270,11 +277,12 @@ class PPOTrainer(ABC):
             if self.args.use_kl_loss and experience.base_action_log_probs is not None:
                 base_action_log_probs = torch.cat(experience.base_action_log_probs, dim=0).unsqueeze(0)
         else:
+            print("Training complete.4.9.2")
             sequences = experience.sequences
             old_action_log_probs = experience.action_log_probs
             advantages = experience.advantages
-            num_actions = experience.action_mask.size(1)
-            packed_seq_lens = None
+            num_actions = [v.numel() for v in experience.advantages]  # 修正为 list 类型
+            packed_seq_lens = [s.numel() for s in experience.sequences] # 防止None，torch.as_tensor()报错
             attention_mask = experience.attention_mask
             if self.args.use_kl_loss and experience.base_action_log_probs is not None:
                 base_action_log_probs = experience.base_action_log_probs
@@ -390,8 +398,10 @@ class PPOTrainer(ABC):
             sequences = experience.sequences
             old_values = experience.values
             returns = experience.returns
-            num_actions = experience.action_mask.size(1)
-            packed_seq_lens = None
+            # num_actions = [experience.action_mask.size(1)]  # 修正为 list 类型
+            num_actions = [v.numel() for v in experience.advantages]  # 修正为 list 类型
+            # packed_seq_lens = [sequences.size(1)]  # 防止None，torch.as_tensor()报错
+            packed_seq_lens = [s.numel() for s in experience.sequences]  # 防止None，torch.as_tensor()报错
             attention_mask = experience.attention_mask
 
         # critic loss
@@ -487,9 +497,9 @@ def _build_truncation_mask(
 
     # ---------- 安全检查 ----------
     assert packed_seq_lens.shape == num_actions.shape, \
-        "`packed_seq_lens` and `num_actions` must have the same length (batch size)"
+        f"`packed_seq_lens` {packed_seq_lens.shape} and `num_actions` {num_actions.shape} must have the same length (batch size)"
     assert sequences.numel() == packed_seq_lens.sum().item(), \
-        "Sum(packed_seq_lens) must equal len(flattened sequences)"
+        f"Sum(packed_seq_lens) {sequences.numel()} must equal len(flattened sequences) {packed_seq_lens.sum().item()}"
 
     # ---------- 计算每个样本的最后 token 是否为 EOS ----------
     seq_flat = sequences.view(-1)                           # (Σ packed_seq_lens,)

@@ -172,10 +172,11 @@ class MultiAgentDebate(BaseMultiAgentGame):
         # if self.forced_thinking:
         #     final_results = ["<think>" + text for text in final_results]
 
-        for idx in random.sample(list(range(len(prompts))), 2):
-            print(
-                f"Prompt >>>> (Agent {prompts[idx][0]}) " + repr(prompts[idx][1]))
-            print("Output >>>> " + repr(final_results[idx]))
+        # for idx in random.sample(list(range(len(prompts))), 2):
+        #     pass
+            # print(
+            #     f"Prompt >>>> (Agent {prompts[idx][0]}) " + repr(prompts[idx][1]))
+            # print("Output >>>> " + repr(final_results[idx]))
 
         return final_results
 
